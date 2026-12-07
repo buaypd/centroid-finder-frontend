@@ -94,7 +94,8 @@ h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color
 }
 .stage video { object-fit: fill; }
 .overlay { cursor: pointer; }
-.overlay.picking { cursor: crosshair; }
+.overlay.picking { cursor: crosshair; touch-action: none; }
+.region-label { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 .stage-message {
   position: absolute;

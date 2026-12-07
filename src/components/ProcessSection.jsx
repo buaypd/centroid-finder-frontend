@@ -8,6 +8,7 @@ export default function ProcessSection({
   startError,
   targetColor,
   threshold,
+  region,
   summary,
   trackError,
   settingsChanged,
@@ -25,7 +26,8 @@ export default function ProcessSection({
       </Button>
       <p className="muted small">
         Sends <span className="mono">#{targetColor}</span> and threshold{' '}
-        <span className="mono">{threshold}</span> to the Java processor, which finds the largest blob in every frame.
+        <span className="mono">{threshold}</span> to the Java processor, which finds the largest blob in every frame
+        {region ? ' inside your search area.' : '.'}
       </p>
       {startError && <Alert severity="error" sx={{ mt: 1.5 }}>{startError}</Alert>}
 

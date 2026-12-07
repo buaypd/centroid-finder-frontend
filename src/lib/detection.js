@@ -4,6 +4,9 @@
 //   DistanceImageBinarizer   - white when distance < threshold (strict)
 //   DfsBinaryGroupFinder     - 4-connected groups, integer-division centroids
 //   LargestGroupSelector     - biggest group wins, (-1, -1) when none
+//   RegionImageBinarizer     - optional search area; nothing outside it matches
+
+import { applyRegion } from './region.js';
 
 // Largest possible RGB distance: sqrt(3 * 255^2).
 export const MAX_DISTANCE = Math.ceil(Math.sqrt(3) * 255);
@@ -100,8 +103,10 @@ export function largestCentroid(groups) {
 }
 
 // Runs the whole pipeline on one frame.
-export function detect(pixels, width, height, target, threshold) {
-  const mask = binarize(pixels, width, height, target, threshold);
+// `region` is optional: when given, only pixels inside it can match, like the
+// processor's RegionImageBinarizer.
+export function detect(pixels, width, height, target, threshold, region = null) {
+  const mask = applyRegion(binarize(pixels, width, height, target, threshold), width, height, region);
   const groups = findGroups(mask, width, height);
   let matched = 0;
   for (let i = 0; i < mask.length; i++) matched += mask[i];

@@ -149,6 +149,22 @@ describe('detect', () => {
     expect(result.centroid).toEqual({ x: 2, y: 1 });
     expect(result.matchedFraction).toBeCloseTo(5 / 12);
   });
+
+  it('only finds groups inside the search area when one is given', () => {
+    const R = 'ff0000';
+    const K = '000000';
+    // The big blob (4 px) is on the right; the search area covers only column 0.
+    const { data, width, height } = pixelsFrom([
+      [R, K, R, R],
+      [K, K, R, R],
+      [K, K, K, K],
+    ]);
+    const region = { x: 0, y: 0, width: 1, height: 3 };
+    const result = detect(data, width, height, hexToRgb('ff0000'), 50, region);
+
+    expect(result.groups).toEqual([{ size: 1, x: 0, y: 0 }]);
+    expect(result.centroid).toEqual({ x: 0, y: 0 });
+  });
 });
 
 describe('sampleColor', () => {

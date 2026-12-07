@@ -1,4 +1,5 @@
-export default function HoverTip({ hover, threshold, eyedropper }) {
+// `action` is a short hint for the active tool, e.g. "click to pick", or null.
+export default function HoverTip({ hover, threshold, action }) {
   const isMatch = hover.distance < threshold;
   const flipX = hover.left > 70 ? 'flip-x' : '';
   const flipY = hover.top > 75 ? 'flip-y' : '';
@@ -13,7 +14,7 @@ export default function HoverTip({ hover, threshold, eyedropper }) {
       <span className={isMatch ? 'tip-match' : 'tip-miss'}>
         {Math.round(hover.distance)} {isMatch ? '✓ match' : '✗'}
       </span>
-      {eyedropper && <span className="tip-action">click to pick</span>}
+      {action && <span className="tip-action">{action}</span>}
     </div>
   );
 }

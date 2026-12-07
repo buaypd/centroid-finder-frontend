@@ -8,6 +8,7 @@ export const COLORS = {
   highlight: [0, 229, 255], // matched pixels in Highlight view
   preview: '#ffd400', // live-preview crosshair
   track: '255, 79, 139', // tracked path (rgb, alpha added per use)
+  region: '#ffffff', // search-area outline
 };
 
 const TRAIL_SECONDS = 1.5;
@@ -73,6 +74,29 @@ export function drawDot(ctx, { x, y }, scale, color = '#ff2d55') {
   ctx.lineWidth = 2.5 * scale;
   ctx.strokeStyle = '#00e5ff';
   ctx.stroke();
+  ctx.restore();
+}
+
+// Shows the search area: dims everything outside it and outlines it with a
+// dashed line. `width` and `height` are the frame size.
+export function drawRegion(ctx, region, width, height, scale) {
+  if (!region) return;
+  const { x, y, width: w, height: h } = region;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillRect(0, 0, width, y); // above
+  ctx.fillRect(0, y + h, width, height - y - h); // below
+  ctx.fillRect(0, y, x, h); // left
+  ctx.fillRect(x + w, y, width - x - w, h); // right
+
+  ctx.lineWidth = 2 * scale;
+  ctx.setLineDash([8 * scale, 5 * scale]);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+  ctx.strokeRect(x, y, w, h);
+  ctx.lineDashOffset = 6.5 * scale;
+  ctx.strokeStyle = COLORS.region;
+  ctx.strokeRect(x, y, w, h);
   ctx.restore();
 }
 

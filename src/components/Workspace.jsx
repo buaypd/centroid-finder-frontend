@@ -8,13 +8,15 @@ import {
   rgbToHex,
   sampleColor,
 } from "../lib/detection.js";
-import { drawCrosshair, drawTrack, paintMask } from "../lib/draw.js";
+import { drawCrosshair, drawRegion, drawTrack, paintMask } from "../lib/draw.js";
+import { regionFromDrag, regionToParam, regionsEqual } from "../lib/region.js";
 import { clearSavedJob, loadSavedJob, saveJob } from "../lib/savedJobs.js";
 import { parseTrackCsv, summarize } from "../lib/track.js";
 import HoverTip from "./HoverTip.jsx";
 import PreviewPair from "./PreviewPair.jsx";
 import PreviewSection from "./PreviewSection.jsx";
 import ProcessSection from "./ProcessSection.jsx";
+import RegionSection from "./RegionSection.jsx";
 import TargetColorSection from "./TargetColorSection.jsx";
 import ThresholdSection from "./ThresholdSection.jsx";
 import TrackChart from "./TrackChart.jsx";
@@ -31,9 +33,14 @@ export default function Workspace({ filename }) {
     saved?.targetColor ?? "ff0000",
   );
   const [threshold, setThreshold] = useState(saved?.threshold ?? 60);
+  // Search area in video pixels, or null for the whole frame.
+  const [region, setRegion] = useState(saved?.region ?? null);
 
-  // Tools and display
+  // Tools and display. Only one of the two click tools is on at a time.
   const [eyedropper, setEyedropper] = useState(!saved);
+  const [drawingArea, setDrawingArea] = useState(false);
+  // The box being dragged right now, shown live before it is kept.
+  const [draftRegion, setDraftRegion] = useState(null);
   const [view, setView] = useState("overlay");
   const [showPreview, setShowPreview] = useState(true);
   const [showTrack, setShowTrack] = useState(true);
@@ -61,10 +68,16 @@ export default function Workspace({ filename }) {
   const maskImageRef = useRef(null);
   const lastStatsRef = useRef(0);
   const settingsRef = useRef(null);
+  const dragStartRef = useRef(null);
+  // Set when a press started a box, so the click that follows the release
+  // isn't treated as play/pause (the tool may already be off by then).
+  const ignoreNextClickRef = useRef(false);
 
   settingsRef.current = {
     target: hexToRgb(targetColor),
     threshold,
+    // While dragging, preview the box being drawn.
+    region: draftRegion ?? region,
     view,
     showPreview,
     showTrack,
@@ -106,7 +119,7 @@ export default function Workspace({ filename }) {
     let result = null;
 
     if (s.showPreview || s.view !== "original") {
-      result = detect(frame.data, w, h, s.target, s.threshold);
+      result = detect(frame.data, w, h, s.target, s.threshold, s.region);
 
       if (s.view !== "original") {
         let img = maskImageRef.current;
@@ -119,6 +132,7 @@ export default function Workspace({ filename }) {
       }
     }
 
+    drawRegion(ctx, s.region, w, h, scale);
     if (s.showTrack && s.track)
       drawTrack(ctx, s.track, video.currentTime, scale);
     if (s.showPreview && result) drawCrosshair(ctx, result.centroid, scale);
@@ -146,7 +160,7 @@ export default function Workspace({ filename }) {
   // Redraw whenever a setting changes (works while paused, too).
   useEffect(() => {
     render(true);
-  }, [targetColor, threshold, view, showPreview, showTrack, track, render]);
+  }, [targetColor, threshold, region, draftRegion, view, showPreview, showTrack, track, render]);
 
   // Video events + a per-frame loop while playing.
   useEffect(() => {
@@ -247,8 +261,13 @@ export default function Workspace({ filename }) {
     setStarting(true);
     setStartError(null);
     try {
-      const jobId = await startJob(filename, targetColor, threshold);
-      const run = { jobId, targetColor, threshold, startedAt: Date.now() };
+      const jobId = await startJob(
+        filename,
+        targetColor,
+        threshold,
+        region ? regionToParam(region) : null,
+      );
+      const run = { jobId, targetColor, threshold, region, startedAt: Date.now() };
       saveJob(filename, run);
       setTrack(null);
       setTrackError(null);
@@ -262,11 +281,24 @@ export default function Workspace({ filename }) {
 
   function toggleEyedropper() {
     setEyedropper((v) => !v);
+    setDrawingArea(false);
+  }
+
+  function toggleDrawingArea() {
+    setDrawingArea((v) => !v);
+    setEyedropper(false);
+  }
+
+  function stopDrawing() {
+    dragStartRef.current = null;
+    setDraftRegion(null);
+    setDrawingArea(false);
   }
 
   function restoreRunSettings() {
     setTargetColor(jobRun.targetColor);
     setThreshold(Number(jobRun.threshold));
+    setRegion(jobRun.region ?? null);
   }
 
   function togglePlay() {
@@ -305,9 +337,38 @@ export default function Workspace({ filename }) {
     };
   }
 
+  // Search-area tool: press to start a box, drag to size it, release to keep it.
+  function handlePointerDown(e) {
+    if (!drawingArea || e.button !== 0) return;
+    const p = pointerToPixel(e);
+    if (!p) return;
+    // Keep receiving moves even if the pointer leaves the video while dragging.
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = { x: p.x, y: p.y };
+    ignoreNextClickRef.current = true;
+    setDraftRegion(null);
+  }
+
+  function handlePointerUp(e) {
+    const start = dragStartRef.current;
+    if (!start) return;
+    dragStartRef.current = null;
+    const p = pointerToPixel(e);
+    const box = p && regionFromDrag(start, p, p.frame.width, p.frame.height);
+    setDraftRegion(null);
+    // A tiny drag is a stray click: keep the old box.
+    if (box) {
+      setRegion(box);
+      setDrawingArea(false);
+    }
+  }
+
   function handlePointerMove(e) {
     const p = pointerToPixel(e);
     if (!p) return;
+    if (dragStartRef.current) {
+      setDraftRegion(regionFromDrag(dragStartRef.current, p, p.frame.width, p.frame.height));
+    }
     const color = sampleColor(
       p.frame.data,
       p.frame.width,
@@ -327,6 +388,12 @@ export default function Workspace({ filename }) {
   }
 
   function handleStageClick(e) {
+    // The search-area tool uses press and release, not click.
+    if (ignoreNextClickRef.current) {
+      ignoreNextClickRef.current = false;
+      return;
+    }
+    if (drawingArea) return;
     if (!eyedropper) {
       togglePlay();
       return;
@@ -344,7 +411,8 @@ export default function Workspace({ filename }) {
     setTargetColor(rgbToHex(color));
   }
 
-  // Keyboard shortcuts: space = play/pause, arrows = step, E = eyedropper.
+  // Keyboard shortcuts: space = play/pause, arrows = step, E = eyedropper,
+  // A = draw search area, Esc = stop drawing.
   useEffect(() => {
     function onKey(e) {
       if (
@@ -362,7 +430,11 @@ export default function Workspace({ filename }) {
         e.preventDefault();
         step(1);
       } else if (e.key.toLowerCase() === "e") {
-        setEyedropper((v) => !v);
+        toggleEyedropper();
+      } else if (e.key.toLowerCase() === "a") {
+        toggleDrawingArea();
+      } else if (e.key === "Escape" && drawingArea) {
+        stopDrawing();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -374,7 +446,8 @@ export default function Workspace({ filename }) {
   const settingsChanged =
     jobRun &&
     (jobRun.targetColor !== targetColor ||
-      Number(jobRun.threshold) !== Number(threshold));
+      Number(jobRun.threshold) !== Number(threshold) ||
+      !regionsEqual(jobRun.region ?? null, region));
   const summary = track ? summarize(track) : null;
   const duration = videoInfo?.duration ?? 0;
 
@@ -385,6 +458,7 @@ export default function Workspace({ filename }) {
           filename={filename}
           targetColor={targetColor}
           threshold={threshold}
+          region={region}
         />
         <div
           className="stage"
@@ -403,16 +477,25 @@ export default function Workspace({ filename }) {
           />
           <canvas
             ref={overlayRef}
-            className={`overlay ${eyedropper ? "picking" : ""}`}
+            className={`overlay ${eyedropper || drawingArea ? "picking" : ""}`}
             onClick={handleStageClick}
-            onMouseMove={handlePointerMove}
-            onMouseLeave={() => setHover(null)}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onPointerLeave={() => setHover(null)}
           />
           {hover && (
             <HoverTip
               hover={hover}
               threshold={threshold}
-              eyedropper={eyedropper}
+              action={
+                drawingArea
+                  ? "drag to draw area"
+                  : eyedropper
+                    ? "click to pick"
+                    : null
+              }
             />
           )}
           {!videoInfo && !videoError && (
@@ -454,6 +537,16 @@ export default function Workspace({ filename }) {
 
         <ThresholdSection threshold={threshold} onChange={setThreshold} />
 
+        <RegionSection
+          region={region}
+          drawing={drawingArea}
+          onToggleDrawing={toggleDrawingArea}
+          onClear={() => {
+            stopDrawing();
+            setRegion(null);
+          }}
+        />
+
         <PreviewSection
           view={view}
           onViewChange={setView}
@@ -472,6 +565,7 @@ export default function Workspace({ filename }) {
           startError={startError}
           targetColor={targetColor}
           threshold={threshold}
+          region={region}
           summary={summary}
           trackError={trackError}
           settingsChanged={settingsChanged}
@@ -481,7 +575,7 @@ export default function Workspace({ filename }) {
 
         <p className="muted small shortcuts">
           <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> step frame ·{" "}
-          <kbd>E</kbd> eyedropper
+          <kbd>E</kbd> eyedropper · <kbd>A</kbd> search area
         </p>
       </aside>
     </div>

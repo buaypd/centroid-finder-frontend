@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@mui/material';
 import { thumbnailUrl } from '../api.js';
 import { detect, hexToRgb } from '../lib/detection.js';
-import { drawDot, paintMask } from '../lib/draw.js';
+import { drawDot, drawRegion, paintMask } from '../lib/draw.js';
 
 // Shows the video's first frame (GET /thumbnail/:filename) next to a
 // binarized copy of it. The right-hand canvas is redrawn whenever the target
-// color or threshold changes, with a dot on the largest group's centroid.
-export default function PreviewPair({ filename, targetColor, threshold }) {
+// color, threshold or search area changes, with a dot on the largest group's
+// centroid.
+export default function PreviewPair({ filename, targetColor, threshold, region = null }) {
   const [frame, setFrame] = useState(null); // ImageData of the thumbnail
   const [error, setError] = useState(null);
   const [centroid, setCentroid] = useState(null);
@@ -47,16 +48,18 @@ export default function PreviewPair({ filename, targetColor, threshold }) {
     canvas.width = width;
     canvas.height = height;
 
-    const result = detect(frame.data, width, height, hexToRgb(targetColor), threshold);
+    const result = detect(frame.data, width, height, hexToRgb(targetColor), threshold, region);
 
+    const scale = Math.max(width, height) / 900;
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(width, height);
     paintMask(img, result.mask, 'mask');
     ctx.putImageData(img, 0, 0);
-    drawDot(ctx, result.centroid, Math.max(width, height) / 900);
+    drawRegion(ctx, region, width, height, scale);
+    drawDot(ctx, result.centroid, scale);
 
     setCentroid(result.centroid);
-  }, [frame, targetColor, threshold]);
+  }, [frame, targetColor, threshold, region]);
 
   return (
     <section className="preview-pair" aria-label="Thumbnail and binarized preview">

@@ -37,6 +37,12 @@ of the video:
 - an x/y-over-time chart shows where the object was found, with red bands where
   it was not found. Clicking the chart jumps the video to that moment.
 
+**Search area.** Press `A` (or **Draw area**) and drag a box on the video to
+search only inside it. Matching colors outside the box are ignored, both in the
+live preview and in the job, which sends the box to the backend as
+`region=x,y,width,height`. The CSV keeps full-frame coordinates. **Clear**
+goes back to searching the whole frame.
+
 Smaller extras: an eyedropper (click the object in the video to sample its
 color), a Highlight/Mask view of the live video, frame stepping with the arrow
 keys, and the last job for each video is remembered across reloads.
@@ -52,6 +58,7 @@ in JavaScript so the preview matches what the backend computes:
 | `DistanceImageBinarizer` | white when distance is **strictly less** than the threshold | `binarize` |
 | `DfsBinaryGroupFinder` | 4-connected groups (no diagonals), centroid by **integer division**, sorted by size, then x, then y | `findGroups` |
 | `LargestGroupSelector` | centroid of the largest group, `(-1, -1)` when there is none | `largestCentroid` |
+| `RegionImageBinarizer` | optional search area: everything outside it is set to 0 | `applyRegion` (in [`region.js`](src/lib/region.js)) |
 
 ## Setup
 
@@ -86,9 +93,11 @@ route, so only `/videos/<file>` is forwarded to the backend.
    click the object in the video) or by typing a hex color.
 3. Drag the **threshold** until only the object is white in the binarized
    preview.
-4. Scrub through the video (`Space` plays and pauses, `←`/`→` step frames) to
+4. Optional: if something else in the frame matches too, press `A` and drag a
+   **search area** around everywhere the object can go.
+5. Scrub through the video (`Space` plays and pauses, `←`/`→` step frames) to
    check the settings hold up.
-5. Click **Process Video with These Settings**. When the status shows Done,
+6. Click **Process Video with These Settings**. When the status shows Done,
    use **Download CSV**, or look at the tracked path and chart.
 
 ## Tests

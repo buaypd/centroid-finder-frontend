@@ -52,8 +52,11 @@ export function uploadVideo(file, onProgress, signal) {
 export const thumbnailUrl = (filename) => `/thumbnail/${enc(filename)}`;
 export const videoUrl = (filename) => `/videos/${enc(filename)}`;
 
-export async function startJob(filename, targetColor, threshold) {
+// `region` is an optional "x,y,width,height" string: the processor then only
+// looks inside that rectangle.
+export async function startJob(filename, targetColor, threshold, region = null) {
   const query = new URLSearchParams({ targetColor, threshold: String(threshold) });
+  if (region) query.set('region', region);
   const res = await fetch(`/process/${enc(filename)}?${query}`, { method: 'POST' });
   if (res.status !== 202) throw new Error(await readError(res, 'Could not start job'));
   const { jobId } = await res.json();

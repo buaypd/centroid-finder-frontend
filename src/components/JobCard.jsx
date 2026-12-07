@@ -30,6 +30,7 @@ export default function JobCard({ job, run, summary, trackError, settingsChanged
         <span className="job-params">
           <span className="dot" style={{ background: `#${run.targetColor}` }} />
           <span className="mono">#{run.targetColor}</span> · {run.threshold}
+          {run.region && <span title="Search area"> · ⬚</span>}
         </span>
       </div>
 
