@@ -1,6 +1,8 @@
 import { Alert, Box, Button, Card, CardActionArea, CardMedia, Grid, Stack, Typography } from '@mui/material';
 import { thumbnailUrl } from '../api.js';
 import withVideoList from '../hoc/withVideoList.jsx';
+import useJob from '../hooks/useJob.js';
+import { progressPercent } from '../lib/format.js';
 import { loadSavedJob } from '../lib/savedJobs.js';
 
 // Small uppercase label used throughout the editorial layout.
@@ -8,6 +10,55 @@ const labelSx = { fontSize: '0.68rem', letterSpacing: '0.1em', textTransform: 'u
 
 const formatOf = (name) => (name.includes('.') ? name.split('.').pop().toUpperCase() : 'VIDEO');
 const stemOf = (name) => (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name);
+
+// The status line under a video: what happened to the last job started for it.
+// Each card follows its own job, so several videos can show live progress at
+// the same time while they are processed together.
+function VideoStatus({ saved }) {
+  const job = useJob(saved?.jobId ?? null);
+
+  // useJob starts as 'processing' before the server has answered, and only a
+  // server reply carries a "progress" field. Until then keep the saved look
+  // instead of flashing "Processing" on every finished video.
+  const answered = job.status !== 'processing' || 'progress' in job;
+  const status = saved ? (answered ? job.status : 'done') : 'idle';
+  const percent = progressPercent(job.progress);
+
+  const label = {
+    idle: 'Not tracked',
+    queued: 'Queued',
+    processing: percent === null ? 'Processing…' : `Processing ${percent}%`,
+    done: 'Tracked',
+    error: 'Failed',
+  }[status] ?? 'Tracked';
+
+  const color = status === 'error' ? 'error' : status === 'idle' ? 'text.secondary' : 'primary';
+  const title =
+    status === 'error'
+      ? job.error
+      : saved
+        ? `Last run: #${saved.targetColor}, threshold ${saved.threshold}`
+        : undefined;
+
+  return (
+    <Stack direction="row" alignItems="center" gap={0.75} title={title}>
+      <Box
+        component="span"
+        sx={{
+          width: 8,
+          height: 8,
+          borderRadius: '50%',
+          bgcolor: saved ? `#${saved.targetColor}` : 'transparent',
+          border: 1,
+          borderColor: saved ? 'text.primary' : 'text.secondary',
+        }}
+      />
+      <Typography variant="body2" color={color}>
+        {label}
+      </Typography>
+    </Stack>
+  );
+}
 
 // Presentational: draws the grid for the `videos` it is given. Fetching and
 // the loading / error / empty states live in the withVideoList HOC.
@@ -92,27 +143,7 @@ function VideoLibrary({ videos: allVideos, query = '', updatedAt, onSelect, onRe
                     </Typography>
                     <Stack direction="row" justifyContent="space-between" alignItems="center" gap={2}>
                       <Typography variant="body2">{formatOf(name)}</Typography>
-                      <Stack
-                        direction="row"
-                        alignItems="center"
-                        gap={0.75}
-                        title={saved ? `Last run: #${saved.targetColor}, threshold ${saved.threshold}` : undefined}
-                      >
-                        <Box
-                          component="span"
-                          sx={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            bgcolor: saved ? `#${saved.targetColor}` : 'transparent',
-                            border: 1,
-                            borderColor: saved ? 'text.primary' : 'text.secondary',
-                          }}
-                        />
-                        <Typography variant="body2" color={saved ? 'primary' : 'text.secondary'}>
-                          {saved ? 'Tracked' : 'Not tracked'}
-                        </Typography>
-                      </Stack>
+                      <VideoStatus saved={saved} />
                     </Stack>
                   </Box>
                 </CardActionArea>

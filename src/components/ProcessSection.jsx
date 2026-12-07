@@ -15,8 +15,9 @@ export default function ProcessSection({
   onRun,
   onRestore,
 }) {
-  const isProcessing = job.status === 'processing';
-  const buttonLabel = isProcessing ? 'Processing…' : starting ? 'Starting…' : 'Process Video with These Settings';
+  const isQueued = job.status === 'queued';
+  const isProcessing = job.status === 'processing' || isQueued;
+  const buttonLabel = isQueued ? 'Queued…' : isProcessing ? 'Processing…' : starting ? 'Starting…' : 'Process Video with These Settings';
 
   return (
     <div className="panel-section">

@@ -3,8 +3,8 @@ import { Alert, Button, Chip, LinearProgress } from '@mui/material';
 import { resultUrl } from '../api.js';
 import { formatPercent, progressPercent } from '../lib/format.js';
 
-const STATUS_LABELS = { processing: 'Processing', done: 'Done', error: 'Error' };
-const STATUS_COLORS = { processing: 'primary', done: 'success', error: 'error' };
+const STATUS_LABELS = { queued: 'Queued', processing: 'Processing', done: 'Done', error: 'Error' };
+const STATUS_COLORS = { queued: 'default', processing: 'primary', done: 'success', error: 'error' };
 
 export default function JobCard({ job, run, summary, trackError, settingsChanged, onRestore }) {
   const [now, setNow] = useState(Date.now());
@@ -33,6 +33,15 @@ export default function JobCard({ job, run, summary, trackError, settingsChanged
           {run.region && <span title="Search area"> · ⬚</span>}
         </span>
       </div>
+
+      {job.status === 'queued' && (
+        <>
+          <LinearProgress sx={{ mt: 1.5 }} color="inherit" />
+          <p className="muted small">
+            Waiting for other videos to finish. This one starts automatically when a slot is free. You can leave this page; it keeps its place in the line.
+          </p>
+        </>
+      )}
 
       {job.status === 'processing' && (
         <>
