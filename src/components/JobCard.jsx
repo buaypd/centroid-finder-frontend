@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Chip, LinearProgress } from '@mui/material';
 import { resultUrl } from '../api.js';
-import { formatPercent } from '../lib/format.js';
+import { formatPercent, progressPercent } from '../lib/format.js';
 
 const STATUS_LABELS = { processing: 'Processing', done: 'Done', error: 'Error' };
 const STATUS_COLORS = { processing: 'primary', done: 'success', error: 'error' };
@@ -15,6 +15,7 @@ export default function JobCard({ job, run, summary, trackError, settingsChanged
     return () => clearInterval(id);
   }, [job.status]);
 
+  const percent = progressPercent(job.progress);
   const elapsed = run.startedAt ? Math.max(0, Math.round((now - run.startedAt) / 1000)) : null;
 
   return (
@@ -34,8 +35,19 @@ export default function JobCard({ job, run, summary, trackError, settingsChanged
 
       {job.status === 'processing' && (
         <>
-          <LinearProgress sx={{ mt: 1.5 }} />
+          {percent === null ? (
+            // The server has not reported progress yet (or the video length is unknown).
+            <LinearProgress sx={{ mt: 1.5 }} />
+          ) : (
+            <LinearProgress
+              variant="determinate"
+              value={percent}
+              sx={{ mt: 1.5 }}
+              aria-label="Processing progress"
+            />
+          )}
           <p className="muted small">
+            {percent !== null && <strong>{percent}% · </strong>}
             The processor is working through every frame{elapsed !== null ? ` (${elapsed}s so far)` : ''}. You can keep tuning while you wait.
           </p>
         </>

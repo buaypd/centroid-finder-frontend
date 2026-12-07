@@ -8,3 +8,8 @@ export function formatTime(seconds) {
 export function formatPercent(fraction, digits = 1) {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
+
+export function progressPercent(progress) {
+  if (typeof progress !== 'number' || !Number.isFinite(progress)) return null;
+  return Math.min(100, Math.max(0, Math.round(progress)));
+}
